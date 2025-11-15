@@ -1,0 +1,128 @@
+
+local ScreenGui = Instance.new("ScreenGui", game.CoreGui)
+local Main = Instance.new("Frame", ScreenGui)
+local Title = Instance.new("TextLabel", Main)
+local UsernameBox = Instance.new("TextBox", Main)
+local JoinBtn = Instance.new("TextButton", Main)
+
+ScreenGui.ResetOnSpawn = false
+
+Main.Size = UDim2.new(0, 260, 0, 150)
+Main.Position = UDim2.new(0.5, -130, 0.4, 0)
+Main.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+Main.Active = true
+Main.Draggable = true
+
+Title.Size = UDim2.new(1, 0, 0, 30)
+Title.BackgroundTransparency = 1
+Title.Text = "Join Player (Username)"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextScaled = true
+
+UsernameBox.Size = UDim2.new(1, -20, 0, 35)
+UsernameBox.Position = UDim2.new(0, 10, 0, 40)
+UsernameBox.PlaceholderText = "Enter Username..."
+UsernameBox.Text = ""
+UsernameBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+UsernameBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+UsernameBox.TextScaled = true
+
+JoinBtn.Size = UDim2.new(1, -20, 0, 40)
+JoinBtn.Position = UDim2.new(0, 10, 0, 90)
+JoinBtn.Text = "JOIN"
+JoinBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+JoinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+JoinBtn.TextScaled = true
+
+
+local HttpService = game:GetService("HttpService")
+local TeleportService = game:GetService("TeleportService")
+local Players = game:GetService("Players")
+
+-- Convert username → UserId
+local function GetUserId(username)
+    local success, result = pcall(function()
+        return game:HttpGet("https://api.roblox.com/users/get-by-username?username="..username)
+    end)
+    if not success then return nil end
+
+    local data = HttpService:JSONDecode(result)
+    if data and data.Id then
+        return data.Id
+    end
+    return nil
+end
+
+
+local function JoinPlayer(username)
+    JoinBtn.Text = "Checking..."
+    JoinBtn.BackgroundColor3 = Color3.fromRGB(200, 150, 0)
+
+    local userId = GetUserId(username)
+    if not userId then
+        JoinBtn.Text = "Invalid Username"
+        JoinBtn.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
+        wait(2)
+        JoinBtn.Text = "JOIN"
+        JoinBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+        return
+    end
+
+    
+    local success, presence = pcall(function()
+        return HttpService:JSONDecode(game:HttpPost(
+            "https://presence.roblox.com/v1/presence/users",
+            HttpService:JSONEncode({userIds = {userId}}),
+            Enum.HttpContentType.ApplicationJson
+        ))
+    end)
+
+    if not success then
+        JoinBtn.Text = "Error"
+        JoinBtn.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
+        wait(2)
+        JoinBtn.Text = "JOIN"
+        JoinBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+        return
+    end
+
+    local info = presence.userPresences[1]
+
+    if info.placeId == 0 then
+        JoinBtn.Text = "Offline"
+        JoinBtn.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
+        wait(2)
+        JoinBtn.Text = "JOIN"
+        JoinBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+        return
+    end
+
+    if info.universeId ~= game.GameId then
+        JoinBtn.Text = "Different Game"
+        JoinBtn.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
+        wait(2)
+        JoinBtn.Text = "JOIN"
+        JoinBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+        return
+    end
+
+    if info.gameInstanceId == "" then
+        JoinBtn.Text = "Private Server"
+        JoinBtn.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
+        wait(2)
+        JoinBtn.Text = "JOIN"
+        JoinBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+        return
+    end
+
+   
+    JoinBtn.Text = "Joining..."
+    JoinBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 50)
+    TeleportService:TeleportToPlaceInstance(game.PlaceId, info.gameInstanceId, Players.LocalPlayer)
+end
+
+JoinBtn.MouseButton1Click:Connect(function()
+    local username = UsernameBox.Text
+    if username == "" then return end
+    JoinPlayer(username)
+end)
